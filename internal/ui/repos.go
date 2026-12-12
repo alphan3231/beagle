@@ -44,6 +44,7 @@ type reposView struct {
 	namespace   string
 	list        *list[repoItem]
 	unavailable bool
+	sort        int
 }
 
 type reposLoadedMsg struct {
@@ -156,7 +157,19 @@ func (v *reposView) count() int {
 func (v *reposView) refreshRows() { v.list.refresh() }
 
 func (v *reposView) hints() []hint {
-	return []hint{{"enter", "tags"}, hintOf(keys.Reload)}
+	h := []hint{{"enter", "tags"}, hintOf(keys.Reload)}
+	if options := v.sortOptions(v.list.items); len(options) > 1 {
+		labels := make([]string, 0, len(options))
+		for _, mode := range options {
+			name := repoSorts[mode].name
+			if mode == v.sort {
+				name = "[" + name + "]"
+			}
+			labels = append(labels, name)
+		}
+		h = append(h, hint{keys.Sort.Help().Key, "sort: " + strings.Join(labels, " / ")})
+	}
+	return h
 }
 
 func (v *reposView) setSize(w, h int) {
@@ -218,6 +231,45 @@ func (v *reposView) init(e *env) tea.Cmd {
 	}
 }
 
+var repoSorts = []struct {
+	name    string
+	has     func(repoItem) bool
+	compare func(repoItem, repoItem) int
+}{
+	{"name", nil, func(a, b repoItem) int { return cmp.Compare(a.name, b.name) }},
+	{"pulls", func(r repoItem) bool { return r.pulls > 0 }, func(a, b repoItem) int { return cmp.Compare(b.pulls, a.pulls) }},
+	{"stars", func(r repoItem) bool { return r.stars > 0 }, func(a, b repoItem) int { return cmp.Compare(b.stars, a.stars) }},
+	{"updated", func(r repoItem) bool { return !r.updated.IsZero() }, func(a, b repoItem) int { return b.updated.Compare(a.updated) }},
+}
+
+func (v *reposView) sortOptions(items []repoItem) []int {
+	if !v.listed {
+		return nil
+	}
+	options := []int{0}
+	for i, mode := range repoSorts[1:] {
+		if slices.ContainsFunc(items, mode.has) {
+			options = append(options, i+1)
+		}
+	}
+	return options
+}
+
+// setRepositories re-applies the sort on refresh, including partial lists.
+func (v *reposView) setRepositories(items []repoItem) {
+	if v.listed {
+		v.setNamespaceColumns(items)
+		if !slices.Contains(v.sortOptions(items), v.sort) {
+			v.sort = 0
+		}
+		compare := repoSorts[v.sort].compare
+		slices.SortFunc(items, func(a, b repoItem) int {
+			return cmp.Or(compare(a, b), cmp.Compare(a.name, b.name))
+		})
+	}
+	v.list.setItems(items)
+}
+
 func (v *reposView) update(e *env, msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case reposLoadedMsg:
@@ -226,8 +278,7 @@ func (v *reposView) update(e *env, msg tea.Msg) tea.Cmd {
 		v.unavailable = errors.Is(msg.err, oci.ErrCatalogUnavailable)
 		if errors.Is(msg.err, meta.ErrIncomplete) {
 			// Show what came, and say why the rest is missing.
-			v.setNamespaceColumns(msg.repos)
-			v.list.setItems(msg.repos)
+			v.setRepositories(msg.repos)
 			return flash(flashWarn, "%v", msg.err)
 		}
 		if msg.err != nil && !v.unavailable {
@@ -238,14 +289,17 @@ func (v *reposView) update(e *env, msg tea.Msg) tea.Cmd {
 			}
 			return flashErr(msg.err)
 		}
-		if v.listed {
-			v.setNamespaceColumns(msg.repos)
-		}
-		v.list.setItems(msg.repos)
+		v.setRepositories(msg.repos)
 	case tea.KeyMsg:
 		switch {
 		case key.Matches(msg, keys.Reload):
 			return v.init(e)
+		case key.Matches(msg, keys.Sort):
+			options := v.sortOptions(v.list.items)
+			if len(options) > 1 {
+				v.sort = options[(slices.Index(options, v.sort)+1)%len(options)]
+				v.setRepositories(v.list.items)
+			}
 		case key.Matches(msg, keys.Open):
 			if repo, ok := v.list.selected(); ok {
 				return push(newTagsView(repo.name))

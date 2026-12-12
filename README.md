@@ -569,7 +569,7 @@ for them.
 | `c`              | Copy the reference to the clipboard (OSC 52)        |
 | `C`              | Pick a ready-made command (`docker pull`, `helm install`, `cosign verify`, …) and copy it |
 | `a`              | Show/hide `sha256-*` tags (hidden at first), findings resolved by VEX, or all paths in the file browser |
-| `o`              | Sort tags: registry order / version / newest / name |
+| `o`              | Sort tags, or sort namespace repositories by name / pulls / stars / updated (where available) |
 | `t`              | Show times as timestamps / age                      |
 | `←` `→` / `h` `l` | Scroll columns sideways when they do not fit       |
 | `/`              | Filter the current list                             |

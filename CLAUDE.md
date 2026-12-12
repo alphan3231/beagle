@@ -152,7 +152,9 @@ install.sh           curl | sh installer for GitHub release binaries
   falls back to anonymous and shows in `About`. With `--insecure` it gets its
   own `http.Client`, so the credentials never go out without TLS
   verification. The namespace view picks its columns from the values the
-  Lister returns (`namespaceColumns`). Docker Hub refuses anonymous users
+  Lister returns (`namespaceColumns`). `o` cycles namespace repository sort
+  modes by name, pulls, stars or last update, omitting absent metadata.
+  Docker Hub refuses anonymous users
   pages past an offset (HTTP 403 on a later page): `each` returns
   `truncated`, and lists come back with what was read and an error wrapping
   `meta.ErrIncomplete`, which the namespace and tag views show as a warning
